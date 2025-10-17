@@ -76,3 +76,26 @@ def test_generate_report(tmp_path: Path) -> None:
     payload = json.loads(report.read_text())
     assert payload["images"]
     assert payload["output_directory"].endswith("out")
+
+
+def test_windows_binary_resolution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    image = tmp_path / "img.jpg"
+    image.write_bytes(b"fake")
+    config = ReconstructionConfig(
+        images=[image],
+        working_directory=tmp_path / "work",
+        output_directory=tmp_path / "out",
+        openmvg_sfm_bin=tmp_path,
+        openmvs_bin=tmp_path,
+    )
+    service = ReconstructionService(config)
+    service._is_windows = lambda: True  # type: ignore[assignment]
+
+    exe_path = service._tool_path(tmp_path, "openMVG_main_SfMInit_ImageListing")
+    assert exe_path.endswith(".exe")
+
+    meshroom_stub = tmp_path / "meshroom_batch"
+    meshroom_stub.with_suffix(".exe").write_text("echo")
+    monkeypatch.setattr("services.reconstruction.shutil.which", lambda _: None)
+    resolved = service._resolve_cli_binary(meshroom_stub)
+    assert resolved.endswith(".exe")

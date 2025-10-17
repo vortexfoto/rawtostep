@@ -19,6 +19,15 @@ This guide outlines the steps required to package and distribute the RawToSTEP a
 
 Ensure the binaries for these tools are on the ``PATH``.
 
+### Working with GitHub Desktop
+
+If you prefer a graphical Git workflow on Windows 11:
+
+1. Install [GitHub Desktop](https://desktop.github.com/).
+2. Clone the repository via *File → Clone Repository…* and choose the local path where you want the project files.
+3. GitHub Desktop bundles Git for Windows and Git Bash, so you can open a shell directly with *Repository → Open in Git Bash* when you need to run commands such as `pip install -r requirements-dev.txt` or `pytest`.
+4. When following the packaging steps below, run the listed commands inside that Git Bash window so the paths match your cloned repository.
+
 ## 2. Bundle the Application
 
 1. Collect application assets:

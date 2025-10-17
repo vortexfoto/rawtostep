@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -50,14 +51,11 @@ class ReconstructionService:
 
     # Meshroom ----------------------------------------------------------------
     def _run_meshroom(self) -> Path:
-        if shutil.which(self.config.meshroom_binary) is None:
-            raise FileNotFoundError(
-                f"Meshroom binary '{self.config.meshroom_binary}' not found in PATH"
-            )
+        binary = self._resolve_cli_binary(self.config.meshroom_binary)
 
         project_file = self.config.working_directory / "meshroom_project.mg"
         cmd = [
-            self.config.meshroom_binary,
+            binary,
             "--input",
             str(self.config.images[0].parent),
             "--output",
@@ -97,11 +95,29 @@ class ReconstructionService:
         image_dir = str(self.config.images[0].parent)
 
         return [
-            [str(binary / "openMVG_main_SfMInit_ImageListing"), "-i", image_dir, "-o", str(matches_dir)],
-            [str(binary / "openMVG_main_ComputeFeatures"), "-i", str(matches_dir / "sfm_data.json"), "-o", str(matches_dir)],
-            [str(binary / "openMVG_main_ComputeMatches"), "-i", str(matches_dir / "sfm_data.json"), "-o", str(matches_dir)],
             [
-                str(binary / "openMVG_main_IncrementalSfM"),
+                self._tool_path(binary, "openMVG_main_SfMInit_ImageListing"),
+                "-i",
+                image_dir,
+                "-o",
+                str(matches_dir),
+            ],
+            [
+                self._tool_path(binary, "openMVG_main_ComputeFeatures"),
+                "-i",
+                str(matches_dir / "sfm_data.json"),
+                "-o",
+                str(matches_dir),
+            ],
+            [
+                self._tool_path(binary, "openMVG_main_ComputeMatches"),
+                "-i",
+                str(matches_dir / "sfm_data.json"),
+                "-o",
+                str(matches_dir),
+            ],
+            [
+                self._tool_path(binary, "openMVG_main_IncrementalSfM"),
                 "-i",
                 str(matches_dir / "sfm_data.json"),
                 "-m",
@@ -110,7 +126,7 @@ class ReconstructionService:
                 str(reconstruction_dir),
             ],
             [
-                str(binary / "openMVG_main_ConvertSfM_DataFormat"),
+                self._tool_path(binary, "openMVG_main_ConvertSfM_DataFormat"),
                 "-i",
                 str(reconstruction_dir / "sfm_data.bin"),
                 "-o",
@@ -126,13 +142,13 @@ class ReconstructionService:
 
         return [
             [
-                str(binary / "DensifyPointCloud"),
+                self._tool_path(binary, "DensifyPointCloud"),
                 str(sfm_data),
                 "--working-folder",
                 str(intermediate),
             ],
             [
-                str(binary / "ReconstructMesh"),
+                self._tool_path(binary, "ReconstructMesh"),
                 str(intermediate / "scene_dense.mvs"),
                 "--output-file",
                 str(output_mesh),
@@ -151,3 +167,35 @@ class ReconstructionService:
         }
         report.write_text(json.dumps(payload, indent=2))
         return report
+
+    # Helpers -----------------------------------------------------------------
+    def _is_windows(self) -> bool:
+        return os.name == "nt"
+
+    def _append_exe(self, value: str) -> str:
+        if not self._is_windows():
+            return value
+        if value.lower().endswith(".exe"):
+            return value
+        path = Path(value)
+        if path.suffix:
+            return value
+        return f"{value}.exe"
+
+    def _tool_path(self, base: Path | str, name: str) -> str:
+        candidate = Path(base) / name
+        path_str = str(candidate)
+        return self._append_exe(path_str)
+
+    def _resolve_cli_binary(self, binary: str | Path) -> str:
+        original = str(binary)
+        candidates = [original]
+        appended = self._append_exe(original)
+        if appended != original:
+            candidates.append(appended)
+
+        for option in candidates:
+            if shutil.which(option) is not None or Path(option).exists():
+                return option
+
+        raise FileNotFoundError(f"Meshroom binary '{binary}' not found in PATH")
